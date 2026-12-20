@@ -1,7 +1,7 @@
 -- LotusLib: core UI library (blank, reusable across multiple scripts)
 -- Usage:
 --   local Library = loadstring(game:HttpGet("RAW_URL_OF_LotusLib.lua"))()
---   local Window = Library:Window({ Id = "MyScript", Title = "Lotus Hub", Subtitle = "My Mode", Key = Enum.KeyCode.RightControl })
+--   local Window = Library:Window({ Id = "MyScript", Title = "Lotus Hub", Subtitle = "My Mode", Key = Enum.KeyCode.LeftControl })
 local Library = (function()
 	local function fn(arg)
 		return game:GetService(arg)
@@ -911,7 +911,7 @@ local Library = (function()
 	-- Acrylic blur behind the window, the way NullUI (and Fluent) do it: a near-invisible
 	-- glass part right in front of the camera, under the window, blurred by a DOF that
 	-- only touches things closer than the world.
-	local acrylic = {list = {}, on = true}
+	local acrylic = {list = {}, on = false}
 
 	local function acrylicRefresh()
 		local active = false
@@ -1090,7 +1090,7 @@ local Library = (function()
 
 	tbl6.Window = function(arg, arg2)
 		arg2 = arg2 or {}
-		local w = {Tabs = {}, Key = arg2.Key or Enum.KeyCode.RightControl, us = 1, open = true}
+		local w = {Tabs = {}, Key = arg2.Key or Enum.KeyCode.LeftControl, us = 1, open = true}
 		local v8 = fn42(w, tostring(arg2.Id or "Lotus"))
 		w.Gui = v8
 
@@ -1127,7 +1127,7 @@ local Library = (function()
 			w.dim.Interactable = false
 		end)
 
-		w.dz = 0.3
+		w.dz = 0
 
 		local v9 = Frame({
 			Parent = v8,
@@ -1151,11 +1151,11 @@ local Library = (function()
 
 		local v10 = Frame({Parent = v9, Size = v})
 
-		-- NullUI's shell: a dark neutral pane at 50% over the blurred game.
+		-- NullUI's shell: a dark neutral pane at 70% opacity over the game.
 		w.bg = Frame({
 			Parent = v10,
 			Size = v,
-			BackgroundTransparency = 0.5,
+			BackgroundTransparency = 0.3,
 			fn12(16),
 			fn14(tbl.w1, tbl.w2, 90),
 		})
@@ -1178,7 +1178,7 @@ local Library = (function()
 			w.tone.BackgroundTransparency = 1 - math.abs(arg4) / 100 * (arg4 < 0 and 0.22 or 0.65)
 		end
 
-		w:Tone(30)
+		w:Tone(50)
 		Frame2({Parent = v10, Size = udim2(1, 0, 0.55, 0), fn12(16), (fn15(90, {0, 0.94}, {1, 1}))})
 
 		Frame2({
@@ -2683,30 +2683,26 @@ local Library = (function()
 
 			w.look = {}
 
-			w.look[1] = UI:Slider("UI scale", 60, 140, 100, function(arg5)
-				w:SetScale(arg5 / 100)
-			end, "%", 5)
-
 			local function fn61(key)
 				w.Key = key
 			end
 
-			UI:Key("Show / hide UI", w.Key, nil, fn61)
+			w.look[1] = UI:Key("Show / hide UI", w.Key, nil, fn61)
 
-			w.look[2] = UI:Toggle("Blur behind the UI", true, function(on)
+			w.look[2] = UI:Toggle("Blur behind the UI", false, function(on)
 				acrylic.on = on
 				w.glass.Update()
 			end)
 
-			w.look[3] = UI:Slider("Opacity", 50, 100, 50, function(arg5)
+			w.look[3] = UI:Slider("Opacity", 50, 100, 70, function(arg5)
 				w.bg.BackgroundTransparency = 1 - arg5 / 100
 			end, "%")
 
-			w.look[4] = UI:Slider("Tone", -100, 100, 30, function(arg5)
+			w.look[4] = UI:Slider("Tone", -100, 100, 50, function(arg5)
 				w:Tone(arg5)
 			end, "", 5)
 
-			w.look[5] = UI:Slider("Dim the game", 0, 80, 30, function(arg5)
+			w.look[5] = UI:Slider("Dim the game", 0, 80, 0, function(arg5)
 				w.dz = arg5 / 100
 
 				if w.open then
@@ -4065,8 +4061,8 @@ local Library = (function()
 			-- One time, for every saved config: the Interface look goes back to the defaults above.
 			local look = tbl6.W and tbl6.W.look
 
-			if look and state.Look ~= 3 then
-				state.Look = 3
+			if look and state.Look ~= 5 then
+				state.Look = 5
 
 				for _, slider in ipairs(look) do
 					if type(slider) == "table" and slider.Set then
