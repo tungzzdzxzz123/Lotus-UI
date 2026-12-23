@@ -1090,7 +1090,7 @@ local Library = (function()
 
 	tbl6.Window = function(arg, arg2)
 		arg2 = arg2 or {}
-		local w = {Tabs = {}, Key = arg2.Key or Enum.KeyCode.LeftControl, us = 1, open = true}
+		local w = {Tabs = {}, Key = arg2.Key or Enum.KeyCode.LeftControl, SubMode = arg2.SubMode or "inline", us = 1, open = true}
 		local v8 = fn42(w, tostring(arg2.Id or "Lotus"))
 		w.Gui = v8
 
@@ -1484,7 +1484,22 @@ local Library = (function()
 			FontFace = font2,
 			TextSize = 16,
 		})
+		v28:SetAttribute("nofit", true)
+		v28.TextTruncate = atEnd
 
+		local v28Measure = TextLabel({
+			Parent = v10,
+			Size = fn2(0, 22),
+			AutomaticSize = x,
+			FontFace = font2,
+			TextSize = 16,
+			TextTransparency = 1,
+		})
+		pcall(function()
+			v28Measure.Interactable = false
+		end)
+
+		local fitSubBar, closeSubMenu
 		local v29
 
 		local v30 = Frame({
@@ -1516,7 +1531,16 @@ local Library = (function()
 			end
 
 			railName.Visible = wide
+			if fitSubBar and w.Cur then
+				fitSubBar(w.Cur, true)
+			end
 		end
+
+		fn5(v28Measure:GetPropertyChangedSignal("TextBounds"), function()
+			if fitSubBar and w.Cur and w.Cur.bar then
+				fitSubBar(w.Cur, true)
+			end
+		end)
 
 		fn5(w.Main:GetPropertyChangedSignal("Size"), fitRail)
 		fitRail()
@@ -1597,6 +1621,9 @@ local Library = (function()
 
 		w.Show = function(arg3, open)
 			w.open = open
+			if not open and closeSubMenu then
+				closeSubMenu()
+			end
 			n5 += 1
 			local v33 = n5
 			local v34 = fn43()
@@ -2127,26 +2154,285 @@ local Library = (function()
 			arg3.cols[4] = Frame({Parent = layoutOrder, LayoutOrder = 0, Size = v5, AutomaticSize = y, Visible = false, (fn17(14))})
 		end
 
-		local function fn54(arg3, arg4)
-			local chip = arg3.on and arg3.on.chip
+		local subMenuTab
+		local subMenuOverlay = TextButton({
+			Parent = v10,
+			Size = v,
+			BackgroundTransparency = 1,
+			ZIndex = 16,
+			Visible = false,
+		})
 
-			if chip then
-				if chip.AbsoluteSize.X == 0 then
-					return
-				end
+		local subMenuBox = Frame({
+			Parent = v10,
+			AnchorPoint = v7,
+			Position = udim2(1, -18, 0, n + 35),
+			Size = fn2(220, 0),
+			AutomaticSize = y,
+			Visible = false,
+			ZIndex = 17,
+			BackgroundTransparency = 0.03,
+			BackgroundColor3 = tbl.pn,
+			fn12(12),
+			fn13(0.82),
+			fn16(8),
+		})
+		local subMenuScale = fn7("UIScale", {Parent = subMenuBox, Scale = 1})
+
+		closeSubMenu = function()
+			if subMenuTab and subMenuTab.moreIcon then
+				fn19(subMenuTab.moreIcon, {Rotation = 0}, 0.18)
+			end
+			subMenuTab = nil
+			subMenuOverlay.Visible = false
+			subMenuBox.Visible = false
+		end
+
+		fn25(subMenuOverlay, closeSubMenu)
+
+		local function updateSubFades(arg3)
+			if not (arg3 and arg3.barSc and arg3.maskGrad) then
+				return
+			end
+			if not arg3.barSc.ScrollingEnabled then
+				arg3.maskGrad.Transparency = NumberSequence.new(0)
+				return
+			end
+			local cx = arg3.barSc.CanvasPosition.X
+			local maxS = math.max(0, arg3.barSc.AbsoluteCanvasSize.X - arg3.barSc.AbsoluteWindowSize.X)
+			local fadeL = cx > 3
+			local fadeR = maxS - cx > 3
+			if fadeL and fadeR then
+				arg3.maskGrad.Transparency = NumberSequence.new({
+					NumberSequenceKeypoint.new(0, 1),
+					NumberSequenceKeypoint.new(0.06, 0),
+					NumberSequenceKeypoint.new(0.92, 0),
+					NumberSequenceKeypoint.new(1, 1),
+				})
+			elseif fadeL then
+				arg3.maskGrad.Transparency = NumberSequence.new({
+					NumberSequenceKeypoint.new(0, 1),
+					NumberSequenceKeypoint.new(0.06, 0),
+					NumberSequenceKeypoint.new(1, 0),
+				})
+			elseif fadeR then
+				arg3.maskGrad.Transparency = NumberSequence.new({
+					NumberSequenceKeypoint.new(0, 0),
+					NumberSequenceKeypoint.new(0.92, 0),
+					NumberSequenceKeypoint.new(1, 1),
+				})
 			else
+				arg3.maskGrad.Transparency = NumberSequence.new(0)
+			end
+		end
+
+		local function scrollChipIntoView(arg3, sub, instant)
+			if not (arg3 and arg3.barSc and arg3.barSc.ScrollingEnabled and sub and sub.chip and sub.chip.Visible) then
+				updateSubFades(arg3)
+				return
+			end
+			local sc = arg3.barSc
+			local winW = sc.AbsoluteWindowSize.X
+			local canW = sc.AbsoluteCanvasSize.X
+			if winW <= 2 or canW <= winW + 1 then
+				sc.CanvasPosition = vector2(0, 0)
+				updateSubFades(arg3)
+				return
+			end
+			local chipLeft = sc.CanvasPosition.X + (sub.chip.AbsolutePosition.X - sc.AbsolutePosition.X)
+			local chipCenter = chipLeft + sub.chip.AbsoluteSize.X * 0.5
+			local targetX = math.clamp(chipCenter - winW * 0.5, 0, math.max(0, canW - winW))
+			w.subWheelGoal = targetX
+			w.subWheelSc = sc
+			if instant then
+				sc.CanvasPosition = vector2(targetX, 0)
+				updateSubFades(arg3)
+			else
+				fn19(sc, {CanvasPosition = vector2(targetX, 0)}, 0.32)
+			end
+		end
+
+		local function fn54(arg3, arg4)
+			if not (arg3 and arg3.hl and arg3.row) then
+				return
+			end
+			local chip = arg3.on and arg3.on.chip
+			if not (chip and chip.Visible) then
+				arg3.hl.Visible = false
+				return
+			end
+			if chip.AbsoluteSize.X == 0 then
 				return
 			end
 
+			arg3.hl.Visible = true
+			local scale = math.max(UIScale.Scale, 0.01)
 			local tbl19 = {
-				Position = fn2((chip.AbsolutePosition.X - arg3.row.AbsolutePosition.X) / UIScale.Scale, 0),
-				Size = fn2(chip.AbsoluteSize.X / UIScale.Scale, 20),
+				Position = fn2((chip.AbsolutePosition.X - arg3.row.AbsolutePosition.X) / scale, 0),
+				Size = fn2(chip.AbsoluteSize.X / scale, 20),
 			}
 
 			if arg4 then
 				arg3.hl.Position, arg3.hl.Size = tbl19.Position, tbl19.Size
 			else
-				fn19(arg3.hl, tbl19, 0.38)
+				fn19(arg3.hl, tbl19, 0.34)
+			end
+		end
+
+		fitSubBar = function(arg3, instant)
+			if not arg3 or arg3._fitting then
+				return
+			end
+			if not (arg3.bar and arg3.subs and #arg3.subs > 0) then
+				if arg3 == w.Cur then
+					v28.Visible = true
+					v28.Size = udim2(1, -w.rail - 32, 0, 22)
+				end
+				return
+			end
+			arg3._fitting = true
+
+			local scale = math.max(UIScale.Scale, 0.01)
+			local totalRowW = 0
+			for idx, sub in ipairs(arg3.subs) do
+				if sub.chip and sub.chip.Visible and sub.chip.AbsoluteSize.X > 2 then
+					sub.w = math.ceil(sub.chip.AbsoluteSize.X / scale)
+				elseif not sub.w then
+					sub.w = math.ceil(#tostring(sub.Title or "") * 7 + 20)
+				end
+				totalRowW += sub.w + (idx > 1 and 4 or 0)
+			end
+
+			local naturalBarW = totalRowW + 6
+			local paneW = math.max(200, w.Main.Size.X.Offset - w.rail)
+			local measuredTitle = v28Measure.TextBounds.X > 0 and math.ceil(v28Measure.TextBounds.X / scale) or math.ceil(#(arg3.Title or arg3.Name or "") * 8.5)
+			local titleNatW = math.clamp(measuredTitle + 4, 48, 136)
+			local inlineMaxW = math.max(150, paneW - 16 - titleNatW - 12 - 18)
+			local fullMaxW = math.max(180, paneW - 34)
+			local mode = w.SubMode or "inline"
+			local overInline = naturalBarW > inlineMaxW
+			local hideTitle = (mode == "expand") and overInline and (w.rail == railW)
+			local availBarW = hideTitle and fullMaxW or inlineMaxW
+			local barW = naturalBarW
+
+			if mode == "overflow" then
+				arg3.barSc.ScrollingEnabled = false
+				arg3.barSc.CanvasPosition = vector2(0, 0)
+				arg3.maskGrad.Transparency = NumberSequence.new(0)
+
+				if naturalBarW <= availBarW then
+					for _, sub in ipairs(arg3.subs) do
+						sub.chip.Visible = true
+					end
+					arg3.moreBtn.Visible = false
+					arg3.moreDiv.Visible = false
+					arg3.barMask.Size = udim2(1, -6, 0, 20)
+					barW = naturalBarW
+				else
+					local activeIdx = arg3.on and arg3.on.i or 1
+					local fitCount = 1
+					local usedW = arg3.subs[1].w
+
+					local function calcMoreW(k)
+						local activeHidden = activeIdx > k
+						if activeHidden and arg3.on then
+							return math.clamp((arg3.on.w or 70) + 16, 62, 132), true
+						end
+						return 48, false
+					end
+
+					for k = 1, #arg3.subs do
+						local wSum = 0
+						for j = 1, k do
+							wSum += arg3.subs[j].w + (j > 1 and 4 or 0)
+						end
+						local mW = calcMoreW(k)
+						if wSum + 6 + mW + 5 <= availBarW then
+							fitCount = k
+							usedW = wSum
+						else
+							break
+						end
+					end
+
+					fitCount = math.clamp(fitCount, 1, math.max(1, #arg3.subs - 1))
+					usedW = 0
+					for idx, sub in ipairs(arg3.subs) do
+						local vis = idx <= fitCount
+						sub.chip.Visible = vis
+						if vis then
+							usedW += sub.w + (idx > 1 and 4 or 0)
+						end
+					end
+
+					local moreW, activeHidden = calcMoreW(fitCount)
+					local hiddenCount = #arg3.subs - fitCount
+					arg3.moreLbl.Visible = true
+					arg3.moreLbl.Text = activeHidden and arg3.on.Title or ("+" .. tostring(hiddenCount))
+					arg3.moreLbl.TextTransparency = activeHidden and 0 or 0.15
+					arg3.moreBtn.Size = fn2(moreW, 20)
+					arg3.moreBtn.BackgroundColor3 = activeHidden and tbl.a1 or tbl.wh
+					arg3.moreBtn.BackgroundTransparency = activeHidden and 0.72 or 0.92
+					arg3.moreStroke.Color = tbl.a1
+					arg3.moreStroke.Transparency = activeHidden and 0.55 or 1
+					arg3.moreIcon.Position = udim2(1, -5, 0.5, 0)
+					arg3.moreDiv.Position = udim2(1, -moreW - 5, 0.5, 0)
+					arg3.moreDiv.Visible = true
+					arg3.moreBtn.Visible = true
+					arg3.barMask.Size = udim2(1, -moreW - 10, 0, 20)
+					barW = math.min(availBarW, usedW + moreW + 11)
+				end
+			else
+				for _, sub in ipairs(arg3.subs) do
+					sub.chip.Visible = true
+				end
+				local isOver = naturalBarW > availBarW
+				barW = isOver and availBarW or naturalBarW
+				arg3.barSc.ScrollingEnabled = isOver
+				arg3.moreLbl.Visible = false
+				arg3.moreBtn.Size = fn2(22, 20)
+				arg3.moreBtn.BackgroundColor3 = tbl.wh
+				arg3.moreBtn.BackgroundTransparency = 0.93
+				arg3.moreStroke.Transparency = 1
+				arg3.moreIcon.Position = udim2(0.5, 6, 0.5, 0)
+				arg3.moreDiv.Position = udim2(1, -27, 0.5, 0)
+				arg3.moreDiv.Visible = isOver
+				arg3.moreBtn.Visible = isOver
+				arg3.barMask.Size = udim2(1, isOver and -30 or -6, 0, 20)
+				if not isOver then
+					arg3.barSc.CanvasPosition = vector2(0, 0)
+				end
+			end
+
+			arg3.bar.Size = fn2(barW, 26)
+
+			if arg3 == w.Cur then
+				v28.Visible = not hideTitle
+				if not hideTitle then
+					v28.Size = fn2(math.max(44, paneW - 16 - barW - 12 - 18), 22)
+				end
+			end
+			arg3._fitting = false
+
+			task.defer(function()
+				fn54(arg3, instant)
+				if arg3.on then
+					scrollChipIntoView(arg3, arg3.on, instant)
+				else
+					updateSubFades(arg3)
+				end
+			end)
+		end
+
+		w.SetSubMode = function(_, mode)
+			if mode == "expand" or mode == "inline" or mode == "overflow" then
+				w.SubMode = mode
+				closeSubMenu()
+				for _, tab in ipairs(w.Tabs) do
+					if tab.bar then
+						fitSubBar(tab, true)
+					end
+				end
 			end
 		end
 
@@ -2160,7 +2446,12 @@ local Library = (function()
 				fn19(sub.chip, {TextTransparency = sub == on and 0 or 0.5}, 0.2)
 			end
 
-			fn54(arg3)
+			if w.SubMode == "overflow" then
+				fitSubBar(arg3, false)
+			else
+				fn54(arg3)
+				scrollChipIntoView(arg3, on, false)
+			end
 		end
 
 		local function fn56(arg3)
@@ -2193,11 +2484,135 @@ local Library = (function()
 			fn55(arg3, arg4)
 		end
 
+		local function openSubMenu(arg3)
+			if not (arg3 and arg3.subs and #arg3.subs > 0) then
+				return
+			end
+			if subMenuTab == arg3 and subMenuBox.Visible then
+				closeSubMenu()
+				return
+			end
+
+			closeSubMenu()
+			subMenuTab = arg3
+			subMenuBox.BackgroundColor3 = tbl.pn
+			fn37(subMenuBox)
+
+			local count = #arg3.subs
+			local twoCols = count > 5
+			local boxW = twoCols and 316 or 196
+			subMenuBox.Size = fn2(boxW, 0)
+
+			local activeIdx = arg3.on and arg3.on.i or 1
+			local head = Frame({
+				Parent = subMenuBox,
+				LayoutOrder = 1,
+				Size = udim2(1, 0, 0, 20),
+				TextLabel({
+					Position = fn2(4, 0),
+					Size = udim2(1, -54, 1, 0),
+					Text = (arg3.Title or arg3.Name) .. " Sub-Tabs",
+					FontFace = font2,
+					TextSize = 11,
+					TextTransparency = 0.4,
+					TextTruncate = atEnd,
+				}),
+				TextLabel({
+					AnchorPoint = vector2(1, 0),
+					Position = udim2(1, -4, 0, 0),
+					Size = fn2(48, 20),
+					Text = tostring(activeIdx) .. " / " .. tostring(count),
+					FontFace = font2,
+					TextSize = 11,
+					TextColor3 = tbl.a1,
+					TextXAlignment = Enum.TextXAlignment.Right,
+				}),
+			})
+			fn18(head, udim2(0, 2, 1, 2), udim2(1, -4, 0, 1))
+
+			local maxRows = 6
+			local rows = twoCols and math.ceil(count / 2) or count
+			local listH = rows * 30 + math.max(0, rows - 1) * 4 + 2
+			local listHolder
+
+			if rows > maxRows then
+				listHolder = ScrollingFrame({
+					Parent = subMenuBox,
+					Position = fn2(0, 27),
+					Size = udim2(1, 0, 0, maxRows * 30 + (maxRows - 1) * 4 + 2),
+					ScrollBarThickness = 2,
+				})
+			else
+				listHolder = Frame({
+					Parent = subMenuBox,
+					Position = fn2(0, 27),
+					Size = udim2(1, 0, 0, listH),
+				})
+			end
+
+			fn7("UIGridLayout", {
+				Parent = listHolder,
+				CellSize = twoCols and udim2(0.5, -3, 0, 28) or udim2(1, 0, 0, 28),
+				CellPadding = fn2(6, 4),
+				SortOrder = Enum.SortOrder.LayoutOrder,
+			})
+
+			for idx, sub in ipairs(arg3.subs) do
+				local isCur = (sub == arg3.on)
+				local itemBtn = TextButton({
+					Parent = listHolder,
+					LayoutOrder = idx,
+					BackgroundColor3 = isCur and tbl.a1 or tbl.wh,
+					BackgroundTransparency = isCur and 0.76 or 0.95,
+					fn12(7),
+					fn13(isCur and 0.5 or 0.9, isCur and tbl.a1 or tbl.wh),
+					Frame2({
+						AnchorPoint = vector2(0, 0.5),
+						Position = udim2(0, 9, 0.5, 0),
+						Size = fn2(5, 5),
+						BackgroundColor3 = isCur and tbl.a1 or tbl.wh,
+						BackgroundTransparency = isCur and 0 or 0.65,
+						fn12(),
+					}),
+					TextLabel({
+						Position = fn2(20, 0),
+						Size = udim2(1, -26, 1, 0),
+						Text = sub.Title,
+						FontFace = font2,
+						TextSize = 12,
+						TextTransparency = isCur and 0 or 0.2,
+						TextTruncate = atEnd,
+					}),
+				})
+
+				if not isCur then
+					fn20(itemBtn, 0.88, 0.95)
+				end
+
+				fn25(itemBtn, function()
+					closeSubMenu()
+					arg3.lock = os.clock() + 0.5
+					fn57(arg3.sc, sub.g, 4)
+					arg3.on = nil
+					fn55(arg3, sub)
+				end)
+			end
+
+			if arg3.moreIcon then
+				fn19(arg3.moreIcon, {Rotation = 180}, 0.2)
+			end
+			subMenuOverlay.Visible = true
+			subMenuBox.Visible = true
+			subMenuScale.Scale = 0.94
+			fn19(subMenuScale, {Scale = 1}, 0.22, back)
+		end
+
 		w.Select = function(arg3, cur)
 			local cur2 = w.Cur
 			if cur2 == cur then
 				return
 			end
+			closeSubMenu()
 			search.Text = ""
 			w.Cur = cur
 
@@ -2209,10 +2624,15 @@ local Library = (function()
 				fn40(cur)
 			end
 
+			v28.Text = cur.Title or cur.Name
+			v28Measure.Text = v28.Text
+
 			for _, tab in ipairs(w.Tabs) do
 				if tab.bar then
 					tab.bar.Visible = tab == cur
-					task.defer(fn54, tab, true)
+					if tab == cur then
+						task.defer(fitSubBar, tab, true)
+					end
 				end
 
 				if tab.imTw then
@@ -2247,7 +2667,7 @@ local Library = (function()
 
 			cur.fr.Visible = true
 			fn19(cur.fr, {Position = udim2()}, 0.5)
-			v28.Text = cur.Title or cur.Name
+			fitSubBar(cur, true)
 			v28.Position = fn2(w.rail + 16 + n6 * 24, n + 7)
 			v28.TextTransparency = 0.7
 			fn19(v28, {Position = fn2(w.rail + 16, n + 7), TextTransparency = 0}, 0.45)
@@ -2343,9 +2763,10 @@ local Library = (function()
 				Text = name,
 				TextSize = 14,
 				TextTransparency = 0.45,
-				TextTruncate = atEnd,
 				Visible = w.rail ~= n2,
 			})
+			top.lb:SetAttribute("nofit", true)
+			top.lb.TextTruncate = atEnd
 
 			fn27(top.im, 0.8, v39, function(arg5)
 				if w.Cur == top then
@@ -2393,7 +2814,7 @@ local Library = (function()
 					fn55(top, top.subs[1])
 				end
 
-				task.defer(fn54, top, true)
+				task.defer(fitSubBar, top, true)
 			end
 
 			top.OrderSubs = function(_, orderList)
@@ -2408,7 +2829,11 @@ local Library = (function()
 				end
 
 				for _, sub in ipairs(top.subs) do
-					sub.Order = map[sub.Title] or (1000 + sub.seq)
+					local idx = map[sub.Title]
+					if not idx and sub == w.SettingsUI then
+						idx = map["UI"]
+					end
+					sub.Order = idx or (1000 + sub.seq)
 				end
 
 				sortSubs()
@@ -2464,34 +2889,118 @@ local Library = (function()
 						Parent = v10,
 						AnchorPoint = v7,
 						Position = udim2(1, -18, 0, n + 5),
-						Size = fn2(0, 26),
-						AutomaticSize = x,
+						Size = fn2(80, 26),
 						Visible = w.Cur == top,
 						BackgroundTransparency = 0.95,
+						ClipsDescendants = true,
 						fn12(),
 						fn13(0.88),
-						(fn16(3)),
+					})
+
+					top.barMask = fn7("CanvasGroup", {
+						Parent = top.bar,
+						Position = fn2(3, 3),
+						Size = udim2(1, -6, 0, 20),
+						BackgroundTransparency = 1,
+						BorderSizePixel = 0,
+					})
+
+					top.maskGrad = fn7("UIGradient", {
+						Parent = top.barMask,
+						Transparency = NumberSequence.new(0),
+					})
+
+					top.barSc = ScrollingFrame({
+						Parent = top.barMask,
+						Size = v,
+						ScrollBarThickness = 0,
+						CanvasSize = udim2(),
+						AutomaticCanvasSize = x,
+						ScrollingDirection = Enum.ScrollingDirection.X,
+						ClipsDescendants = true,
+					})
+
+					top.canvas = Frame({
+						Parent = top.barSc,
+						Size = fn2(0, 20),
+						AutomaticSize = x,
 					})
 
 					top.hl = Frame2({
-						Parent = top.bar,
+						Parent = top.canvas,
 						Size = fn2(0, 20),
+						ZIndex = 1,
 						BackgroundColor3 = tbl.a1,
 						BackgroundTransparency = 0.72,
 						fn12(),
 						fn13(0.55, tbl.a1),
 					})
 
+					top.rowLayout = fn17(4, nil, center3, horizontal)
+
 					top.row = Frame({
-						Parent = top.bar,
+						Parent = top.canvas,
 						Size = fn2(0, 20),
 						AutomaticSize = x,
 						ZIndex = 2,
-						(fn17(4, nil, center3, horizontal)),
+						top.rowLayout,
 					})
 
-					fn5(top.row:GetPropertyChangedSignal("AbsoluteSize"), function()
-						fn54(top, true)
+					top.moreDiv = Frame2({
+						Parent = top.bar,
+						AnchorPoint = vector2(1, 0.5),
+						Position = udim2(1, -27, 0.5, 0),
+						Size = fn2(1, 14),
+						ZIndex = 5,
+						Visible = false,
+						BackgroundTransparency = 0.86,
+					})
+
+					top.moreStroke = fn13(1, tbl.a1)
+					top.moreLbl = TextLabel({
+						Position = fn2(8, 0),
+						Size = udim2(1, -22, 1, 0),
+						FontFace = font2,
+						TextSize = 11,
+						TextColor3 = tbl.wh,
+						Visible = false,
+					})
+					top.moreLbl:SetAttribute("nofit", true)
+					top.moreLbl.TextTruncate = atEnd
+
+					top.moreIcon = fn9({
+						AnchorPoint = v4,
+						Position = udim2(0.5, 6, 0.5, 0),
+						Size = fn2(12, 12),
+						Image = "down",
+						ImageTransparency = 0.2,
+					})
+
+					top.moreBtn = TextButton({
+						Parent = top.bar,
+						AnchorPoint = v4,
+						Position = udim2(1, -3, 0.5, 0),
+						Size = fn2(22, 20),
+						ZIndex = 5,
+						Visible = false,
+						BackgroundTransparency = 0.93,
+						BackgroundColor3 = tbl.wh,
+						fn12(),
+						top.moreStroke,
+						top.moreLbl,
+						top.moreIcon,
+					})
+
+					fn25(top.moreBtn, function()
+						openSubMenu(top)
+					end)
+
+					fn5(top.barSc:GetPropertyChangedSignal("CanvasPosition"), function()
+						updateSubFades(top)
+					end)
+
+					fn5(top.rowLayout:GetPropertyChangedSignal("AbsoluteContentSize"), function()
+						fitSubBar(top, true)
 					end)
 
 					fn5(top.sc:GetPropertyChangedSignal("CanvasPosition"), function()
@@ -2541,6 +3050,13 @@ local Library = (function()
 					if type(newOrder) == "number" then
 						tbl19.Order = newOrder
 						sortSubs()
+					end
+				end
+
+				tbl19.SetHeader = function(_, newTitle)
+					local hdLbl = tbl19.hd and tbl19.hd:FindFirstChildOfClass("TextLabel")
+					if hdLbl then
+						hdLbl.Text = tostring(newTitle or "")
 					end
 				end
 
@@ -2607,6 +3123,7 @@ local Library = (function()
 		end
 
 		fn5(search:GetPropertyChangedSignal("Text"), function()
+			closeSubMenu()
 			local str2 = search.Text:lower()
 			fn37(v39)
 			v39.Visible = str2 ~= ""
@@ -2678,7 +3195,8 @@ local Library = (function()
 			local settings_ = fn60(arg4, "Settings", "settings")
 			settings_.isSettings = true
 			w.SettingsTab = settings_
-			local UI = settings_:Sub("UI", arg2.UIOrder or 100)
+			local UI = settings_:Sub("UI Settings", arg2.UIOrder or 100)
+			UI:SetHeader("UI Settings")
 			w.SettingsUI = UI
 
 			w.look = {}
@@ -2709,6 +3227,10 @@ local Library = (function()
 					w.dim.BackgroundTransparency = 1 - w.dz
 				end
 			end, "%", 5)
+
+			for _, item in ipairs(w.look) do
+				tbl6.Alias["Settings / UI/UI/" .. item.Name] = item
+			end
 
 			local themeWrap = Frame({
 				Parent = UI.f,
@@ -2835,16 +3357,65 @@ local Library = (function()
 			fn19(sc, {CanvasPosition = vector2(0, w.goal)}, 0.4)
 		end
 
+		local subBarDrag
+
+		fn5(UserInputService.InputBegan, function(arg3)
+			if arg3.UserInputType ~= Enum.UserInputType.MouseButton1 or not w.open or subMenuBox.Visible then
+				return
+			end
+			local cur = w.Cur
+			local sc2 = cur and cur.bar and cur.bar.Visible and cur.barSc
+			if not (sc2 and sc2.ScrollingEnabled) then
+				return
+			end
+			local mPos = UserInputService:GetMouseLocation() - (w.Gui.IgnoreGuiInset and vector2() or vector2(0, 58))
+			local ap, as = sc2.AbsolutePosition, sc2.AbsoluteSize
+			if mPos.X >= ap.X and mPos.X <= ap.X + as.X and mPos.Y >= ap.Y and mPos.Y <= ap.Y + as.Y then
+				subBarDrag = {sc = sc2, startX = arg3.Position.X, startCanvas = sc2.CanvasPosition.X}
+			end
+		end)
+
 		fn5(UserInputService.InputChanged, function(arg3)
+			if subBarDrag and arg3.UserInputType == Enum.UserInputType.MouseMovement then
+				local dx = arg3.Position.X - subBarDrag.startX
+				if math.abs(dx) > 5 then
+					tbl10.s = true
+					local maxS = math.max(0, subBarDrag.sc.AbsoluteCanvasSize.X - subBarDrag.sc.AbsoluteWindowSize.X)
+					local nextX = math.clamp(subBarDrag.startCanvas - dx, 0, maxS)
+					subBarDrag.sc.CanvasPosition = vector2(nextX, 0)
+					w.subWheelGoal = nextX
+					w.subWheelSc = subBarDrag.sc
+				end
+				return
+			end
+
 			local sc = w.Cur and w.Cur.sc
 
 			if arg3.UserInputType ~= Enum.UserInputType.MouseWheel then
 				return
-			elseif not sc then
-				return
 			end
 
 			local n6 = UserInputService:GetMouseLocation() - (w.Gui.IgnoreGuiInset and vector2() or vector2(0, 58))
+
+			-- Horizontal mouse-wheel scrolling when hovering over an overflowing sub-tab bar
+			local curBar = w.Cur and w.Cur.bar
+			local barSc = w.Cur and w.Cur.barSc
+			if w.open and not subMenuBox.Visible and curBar and curBar.Visible and barSc and barSc.ScrollingEnabled then
+				local bp, bs = curBar.AbsolutePosition, curBar.AbsoluteSize
+				if n6.X >= bp.X and n6.X <= bp.X + bs.X and n6.Y >= bp.Y and n6.Y <= bp.Y + bs.Y then
+					local maxS = math.max(0, barSc.AbsoluteCanvasSize.X - barSc.AbsoluteWindowSize.X)
+					local baseX = (w.subWheelSc == barSc and w.subWheelGoal and math.abs(w.subWheelGoal - barSc.CanvasPosition.X) < 240) and w.subWheelGoal or barSc.CanvasPosition.X
+					w.subWheelGoal = math.clamp(baseX - arg3.Position.Z * 110, 0, maxS)
+					w.subWheelSc = barSc
+					fn19(barSc, {CanvasPosition = vector2(w.subWheelGoal, 0)}, 0.25)
+					return
+				end
+			end
+
+			if not sc then
+				return
+			end
+
 			local absolutePosition = sc.AbsolutePosition
 			local absoluteSize = sc.AbsoluteSize
 
@@ -2859,6 +3430,12 @@ local Library = (function()
 			end
 
 			w:Wheel(arg3.Position.Z)
+		end)
+
+		fn5(UserInputService.InputEnded, function(arg3)
+			if subBarDrag and arg3.UserInputType == Enum.UserInputType.MouseButton1 then
+				subBarDrag = nil
+			end
 		end)
 
 		w.Destroy = function(arg3)
@@ -3049,13 +3626,17 @@ local Library = (function()
 			end
 		end)
 
+		local rowTitle = TextLabel({Size = udim2(1, 0, 0, 21), Text = text, TextSize = 14})
+		rowTitle:SetAttribute("nofit", true)
+		rowTitle.TextTruncate = atEnd
+
 		local v9 = Frame({
 			Parent = v8,
 			AnchorPoint = vector2(0, 0.5),
 			Position = udim2(0, 14, 0.5, 0),
 			Size = udim2(1, -arg2 - 42, 0, text2 and 42 or 21),
 			fn17(0, nil, center3),
-			(TextLabel({Size = udim2(1, 0, 0, 21), Text = text, TextSize = 14, TextTruncate = atEnd})),
+			rowTitle,
 		})
 
 		if text2 then
@@ -3626,8 +4207,8 @@ local Library = (function()
 			Size = v5,
 			AutomaticSize = y,
 			Text = text,
-			TextSize = 12,
-			TextTransparency = 0.22,
+			TextSize = 14,
+			TextTransparency = 0.12,
 			TextWrapped = true,
 		})
 
